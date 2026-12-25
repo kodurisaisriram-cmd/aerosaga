@@ -1,4 +1,3 @@
-
 package com.aerosaga.backend.controller;
 
 import java.util.LinkedHashMap;
@@ -15,6 +14,10 @@ import com.aerosaga.backend.service.MissionService;
 
 @RestController
 @RequestMapping("/api/missions")
+@CrossOrigin(origins = {
+        "http://localhost:5173",
+        "http://localhost:5174"
+})
 public class MissionController {
 
     private final MissionService missionService;
@@ -279,5 +282,3 @@ public class MissionController {
         }
     }
 }
-
-

@@ -22,10 +22,10 @@ public class MissionProgress {
     public MissionProgress() {
     }
 
-    public MissionProgress(String missionId, MissionStatus missionStatus, ArrayList drones) {
+    public MissionProgress(String missionId, MissionStatus status, List<DroneProgress> drones) {
         this.missionId = missionId;
-        this.status = missionStatus;
-        this.drones = new ArrayList<>(drones);
+        this.status = status;
+        this.drones = drones != null ? new ArrayList<>(drones) : new ArrayList<>();
     }
 
     // Constructor used by mission-level progress
@@ -61,18 +61,38 @@ public class MissionProgress {
     }
 
     public void setDrones(List<DroneProgress> drones) {
-        this.drones = drones;
+        this.drones = drones != null ? new ArrayList<>(drones) : new ArrayList<>();
     }
 
-    public void setRecoveryStatus(String recoveryStatus) {
-        throw new UnsupportedOperationException("Unimplemented method 'setRecoveryStatus'");
+    public String getDroneId() {
+        return droneId;
     }
 
-    public void setProgress(Double progress) {
-        throw new UnsupportedOperationException("Unimplemented method 'setProgress'");
+    public void setDroneId(String droneId) {
+        this.droneId = droneId;
+    }
+
+    public String getCurrentStep() {
+        return currentStep;
     }
 
     public void setCurrentStep(String currentStep) {
-        throw new UnsupportedOperationException("Unimplemented method 'setCurrentStep'");
+        this.currentStep = currentStep;
+    }
+
+    public Double getProgress() {
+        return progress;
+    }
+
+    public void setProgress(Double progress) {
+        this.progress = progress;
+    }
+
+    public String getRecoveryStatus() {
+        return recoveryStatus;
+    }
+
+    public void setRecoveryStatus(String recoveryStatus) {
+        this.recoveryStatus = recoveryStatus;
     }
 }

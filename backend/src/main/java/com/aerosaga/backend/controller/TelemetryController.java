@@ -12,6 +12,10 @@ import com.aerosaga.backend.service.TelemetryService;
 
 @RestController
 @RequestMapping("/api/telemetry")
+@CrossOrigin(origins = {
+        "http://localhost:5173",
+        "http://localhost:5174"
+})
 public class TelemetryController {
 
     private final TelemetryService telemetryService;

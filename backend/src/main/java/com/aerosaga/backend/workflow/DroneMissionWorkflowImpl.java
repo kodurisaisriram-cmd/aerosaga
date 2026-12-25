@@ -492,7 +492,7 @@ public class DroneMissionWorkflowImpl implements DroneMissionWorkflow {
             progress = Math.max(progress, 90.0);
 
             missionStatus =
-                    MissionStatus.COMPLETED;
+                    MissionStatus.RETURNING_TO_BASE;
 
             recoveryStatus =
                     "RETURNING_TO_BASE";
@@ -785,6 +785,10 @@ public class DroneMissionWorkflowImpl implements DroneMissionWorkflow {
          */
         MissionProgress snapshot =
                 new MissionProgress();
+
+        snapshot.setMissionId(missionId);
+        snapshot.setStatus(missionStatus);
+        snapshot.setDrones(new ArrayList<>(droneProgress.values()));
 
         /*
          * Add mission-level progress details.
