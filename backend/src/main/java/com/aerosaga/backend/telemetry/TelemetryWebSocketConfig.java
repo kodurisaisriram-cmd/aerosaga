@@ -18,7 +18,7 @@ public class TelemetryWebSocketConfig implements WebSocketConfigurer {
 
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
-        registry.addHandler(telemetryWebSocketHandler, "/ws/telemetry")
-                .setAllowedOrigins("http://localhost:5173");
+        registry.addHandler(telemetryWebSocketHandler, "/ws/simulation")
+                .setAllowedOrigins("http://localhost:5173", "http://localhost:5174");
     }
 }

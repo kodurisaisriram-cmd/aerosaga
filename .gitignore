@@ -1,4 +1,15 @@
-target/
+# Frontend dependencies
+frontend/node_modules/
+frontend/dist/
 node_modules/
 dist/
+
+# Maven build output
+**/target/
+target/
+
+# IDE files
 .vscode/
+.classpath
+.project
+.settings/

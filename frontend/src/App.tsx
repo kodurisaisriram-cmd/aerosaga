@@ -1,18 +1,12 @@
-
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Header from "./components/Header";
-import CesiumMap from "./components/CesiumMap";
+import CesiumMap, { type FocusTarget } from "./components/CesiumMap";
 import DroneList from "./components/DroneList";
 import DroneDetails from "./components/DroneDetails";
 import WorkflowPanel from "./components/WorkflowPanel";
+import MissionControlPanel from "./components/MissionControlPanel";
 import { initialDrones } from "./data/mockDrones";
-import type { Drone } from "./types/drone";
-
-interface Mission {
-  missionId: string;
-  droneId: string;
-  status: string;
-}
+import type { ConnectionState, Drone } from "./types/drone";
 
 interface TelemetryMessage {
   droneId: string;
@@ -29,10 +23,8 @@ interface TelemetryMessage {
 export default function App() {
   const [drones, setDrones] = useState<Drone[]>(initialDrones);
   const [selectedId, setSelectedId] = useState<string | null>("DRONE-07");
-
-  const [missions, setMissions] = useState<Mission[]>([]);
-  const [loadingMissions, setLoadingMissions] = useState(true);
-  const [missionError, setMissionError] = useState("");
+  const [wsState, setWsState] = useState<ConnectionState>("CONNECTING");
+  const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
 
   const selectedDrone = useMemo(
     () => drones.find((d) => d.id === selectedId) ?? null,
@@ -43,77 +35,17 @@ export default function App() {
     setSelectedId(id);
   }, []);
 
-  // Fetch missions from the Spring Boot REST API.
-  useEffect(() => {
-    const controller = new AbortController();
-
-    async function loadMissions() {
-      try {
-        const response = await fetch(
-          "http://localhost:8080/api/missions",
-          { signal: controller.signal }
-        );
-
-        if (!response.ok) {
-          throw new Error(`Request failed: ${response.status}`);
-        }
-
-        const data: Mission[] = await response.json();
-
-        setMissions(data);
-
-        setDrones((current) =>
-          current.map((drone) => {
-            const backendMission = data.find(
-              (mission) => mission.droneId === drone.id
-            );
-
-            if (!backendMission) {
-              return drone;
-            }
-
-            const missionStep: Drone["mission"] =
-              backendMission.status === "RETURNING"
-                ? "RETURN TO BASE"
-                : backendMission.status === "NAVIGATE"
-                ? "NAVIGATE"
-                : drone.mission;
-
-            const nextStatus: Drone["status"] =
-              backendMission.status === "RETURNING"
-                ? "RETURNING"
-                : drone.status;
-
-            return {
-              ...drone,
-              status: nextStatus,
-              mission: missionStep,
-            };
-          })
-        );
-
-        setMissionError("");
-      } catch (error) {
-        if (controller.signal.aborted) return;
-
-        setMissionError(
-          error instanceof Error
-            ? error.message
-            : "Unable to load missions"
-        );
-      } finally {
-        if (!controller.signal.aborted) {
-          setLoadingMissions(false);
-        }
-      }
-    }
-
-    loadMissions();
-
-    return () => controller.abort();
+  const handleFlyTo = useCallback((drone: Drone) => {
+    setFocusTarget({
+      id: drone.id,
+      longitude: drone.longitude,
+      latitude: drone.latitude,
+      altitude: drone.altitude,
+      seq: Date.now(),
+    });
   }, []);
 
-  // Receive live telemetry from the Spring Boot WebSocket.
+  // Receive live telemetry from the Spring Boot simulation WebSocket.
   useEffect(() => {
     let stopped = false;
     let reconnectTimer: number | undefined;
@@ -121,11 +53,14 @@ export default function App() {
 
     function connect() {
       if (stopped) return;
+      setWsState("CONNECTING");
 
-      socket = new WebSocket("ws://localhost:8080/ws/telemetry");
+      socket = new WebSocket("ws://localhost:8080/ws/simulation");
 
       socket.onopen = () => {
-        console.log("Connected to live drone telemetry");
+        if (!stopped) {
+          setWsState("CONNECTED");
+        }
       };
 
       socket.onmessage = (event: MessageEvent) => {
@@ -140,7 +75,6 @@ export default function App() {
             !Number.isFinite(telemetry.speed) ||
             !Number.isFinite(telemetry.battery)
           ) {
-            console.warn("Ignoring invalid telemetry message:", event.data);
             return;
           }
 
@@ -153,23 +87,23 @@ export default function App() {
               const nextStatus: Drone["status"] =
                 telemetry.status === "OFFLINE"
                   ? "OFFLINE"
-                  : telemetry.battery <= 10
+                  : telemetry.status === "RETURNING" || telemetry.battery <= 20
                   ? "RETURNING"
                   : "ONLINE";
 
               const nextMission: Drone["mission"] =
-  nextStatus === "OFFLINE"
-    ? "OFFLINE"
-    : telemetry.mission === "RETURN TO BASE" ||
-        telemetry.mission === "RETURNING"
-      ? "RETURN TO BASE"
-      : telemetry.mission === "TAKEOFF"
-        ? "TAKEOFF"
-        : telemetry.mission === "DROP PACKAGE" ||
-            telemetry.mission === "DROP"
-          ? "DROP PACKAGE"
-          : "NAVIGATE";
-          
+                nextStatus === "OFFLINE"
+                  ? "OFFLINE"
+                  : telemetry.mission === "RETURN TO BASE" ||
+                    telemetry.mission === "RETURNING"
+                  ? "RETURN TO BASE"
+                  : telemetry.mission === "TAKEOFF"
+                  ? "TAKEOFF"
+                  : telemetry.mission === "DROP PACKAGE" ||
+                    telemetry.mission === "DROP"
+                  ? "DROP PACKAGE"
+                  : "NAVIGATE";
+
               return {
                 ...drone,
                 latitude: telemetry.latitude,
@@ -188,12 +122,14 @@ export default function App() {
       };
 
       socket.onerror = () => {
-        console.error("Drone telemetry WebSocket error");
+        if (!stopped) {
+          setWsState("DISCONNECTED");
+        }
       };
 
       socket.onclose = () => {
         if (!stopped) {
-          console.log("Telemetry disconnected. Reconnecting in 3 seconds...");
+          setWsState("DISCONNECTED");
           reconnectTimer = window.setTimeout(connect, 3000);
         }
       };
@@ -203,40 +139,12 @@ export default function App() {
 
     return () => {
       stopped = true;
-
       if (reconnectTimer !== undefined) {
         window.clearTimeout(reconnectTimer);
       }
-
       socket?.close();
     };
   }, []);
-
-  // Keep the Backend Missions section synchronized with displayed drone statuses.
-  useEffect(() => {
-    setMissions((currentMissions) =>
-      currentMissions.map((mission) => {
-        const drone = drones.find((d) => d.id === mission.droneId);
-
-        if (!drone) return mission;
-
-        let status = mission.status;
-
-        if (drone.status === "OFFLINE") {
-          status = "OFFLINE";
-        } else if (drone.status === "RETURNING") {
-          status = "RETURNING";
-        } else {
-          status = drone.mission;
-        }
-
-        return {
-          ...mission,
-          status,
-        };
-      })
-    );
-  }, [drones]);
 
   const online = drones.filter((d) => d.status === "ONLINE").length;
   const offline = drones.filter((d) => d.status === "OFFLINE").length;
@@ -244,9 +152,8 @@ export default function App() {
 
   return (
     <div className="app">
-      <Header online={online} total={drones.length} />
+      <Header online={online} total={drones.length} wsState={wsState} />
 
-      {/* Fleet status summary */}
       <section className="fleet-summary">
         <div className="fleet-summary-card online-card">
           <span>ONLINE</span>
@@ -282,52 +189,28 @@ export default function App() {
               <span className="globe-icon">🌍</span>
               <strong>3D EARTH</strong>
             </div>
-            <span className="live-pill">LIVE TELEMETRY</span>
+            <span className={`live-pill ${wsState === "CONNECTED" ? "connected" : "offline"}`}>
+              {wsState === "CONNECTED" ? "LIVE TELEMETRY" : "SIMULATION STANDBY"}
+            </span>
           </div>
 
           <CesiumMap
             drones={drones}
             selectedId={selectedId}
             onSelect={selectDrone}
+            focusTarget={focusTarget}
           />
         </section>
 
-        <DroneDetails drone={selectedDrone} />
+        <DroneDetails drone={selectedDrone} onFlyTo={handleFlyTo} />
       </main>
 
       <WorkflowPanel drone={selectedDrone} />
 
-      <section style={{ padding: "16px 24px" }}>
-        <h3>Backend Missions</h3>
-
-        {loadingMissions && <p>Loading missions...</p>}
-
-        {missionError && (
-          <p style={{ color: "tomato" }}>
-            Could not load missions: {missionError}
-          </p>
-        )}
-
-        {!loadingMissions && !missionError && (
-          <div>
-            {missions.length === 0 && <p>No missions found.</p>}
-
-            {missions.map((mission) => (
-              <div key={mission.missionId} style={{ marginBottom: 10 }}>
-                <strong>{mission.missionId}</strong>
-                {" — "}
-                {mission.droneId}
-                {" — "}
-                {mission.status}
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      <MissionControlPanel selectedDroneId={selectedId} />
 
       <footer>
-        AeroSaga frontend prototype • React + CesiumJS •
-        Mission API connected • WebSocket telemetry enabled
+        AeroSaga Mission Control • React + CesiumJS • Spring Boot + Temporal Workflow Engine
       </footer>
     </div>
   );

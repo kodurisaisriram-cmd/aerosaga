@@ -1,4 +1,3 @@
-
 import { useEffect, useRef } from "react";
 import {
   Cartesian2,
@@ -17,16 +16,26 @@ import {
 } from "cesium";
 import type { Drone } from "../types/drone";
 
+export interface FocusTarget {
+  id: string;
+  longitude: number;
+  latitude: number;
+  altitude: number;
+  seq: number;
+}
+
 interface Props {
   drones: Drone[];
   selectedId: string | null;
   onSelect: (id: string) => void;
+  focusTarget?: FocusTarget | null;
 }
 
 export default function CesiumMap({
   drones,
   selectedId,
   onSelect,
+  focusTarget,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<Viewer | null>(null);
@@ -92,6 +101,21 @@ export default function CesiumMap({
       viewerRef.current = null;
     };
   }, []);
+
+  // Fly camera to focused drone when requested.
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    if (!viewer || viewer.isDestroyed() || !focusTarget) return;
+
+    viewer.camera.flyTo({
+      destination: Cartesian3.fromDegrees(
+        focusTarget.longitude,
+        focusTarget.latitude,
+        Math.max(2500, focusTarget.altitude + 2000)
+      ),
+      duration: 1.0,
+    });
+  }, [focusTarget]);
 
   // Create or update drone markers without clearing all entities.
   useEffect(() => {
